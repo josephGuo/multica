@@ -176,6 +176,11 @@
       "hint": "サムネイルにすると長いスレッドも短く収まります。画像をクリックすると元のサイズで表示します。"
     },
     "comments_title": "コメントとチャット",
+    "inbox_title": "インボックス",
+    "inbox_bar": {
+      "title": "アクションバー",
+      "hint": "インボックスで開いたタスクの下部に、ステータス、担当者、スヌーズ、アーカイブを表示します。オフにすると、ステータスと担当者はヘッダーに移り、ショートカットはそのまま使えます。"
+    },
     "region_title": "言語と地域",
     "issue_fields_title": "タスク作成時に表示するフィールド",
     "issue_fields": {
@@ -1658,6 +1663,7 @@
     "member_limit_full_description_billing": "ワークスペースのサブスクリプションに対応が必要です。請求とプランで復旧するとメンバーを追加できます。先にメンバーを削除することもできます。",
     "open_billing": "請求とプランを開く",
     "guest_free_tag": "無料・席を使わない",
+    "guest_paid_tag": "Pro と Business",
     "guest_projects_label": "アクセスできるプロジェクト",
     "guest_projects_add": "プロジェクトを追加…",
     "guest_projects_remove": "{{project}} を外す",

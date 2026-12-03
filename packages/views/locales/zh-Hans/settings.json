@@ -176,6 +176,11 @@
       "hint": "缩略图让长讨论更紧凑，点击图片可查看原图。"
     },
     "comments_title": "评论与聊天",
+    "inbox_title": "收件箱",
+    "inbox_bar": {
+      "title": "快捷操作栏",
+      "hint": "在收件箱打开的任务底部显示状态、负责人、延后和归档。关闭后，状态和负责人回到页头，快捷键照常可用。"
+    },
     "region_title": "语言与地区",
     "issue_fields_title": "创建任务时显示的字段",
     "issue_fields": {
@@ -1658,6 +1663,7 @@
     "member_limit_full_description_billing": "工作区的订阅需要处理。到\"账单与套餐\"恢复订阅后才能加人，也可以先移除一位成员。",
     "open_billing": "打开账单与套餐",
     "guest_free_tag": "免费 · 不占席位",
+    "guest_paid_tag": "Pro 和 Business",
     "guest_projects_label": "可以访问的项目",
     "guest_projects_add": "添加项目...",
     "guest_projects_remove": "移除 {{project}}",

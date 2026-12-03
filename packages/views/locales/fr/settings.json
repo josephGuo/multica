@@ -177,6 +177,11 @@
       "hint": "Les miniatures raccourcissent les longs fils ; cliquez sur une image pour l’afficher en taille réelle."
     },
     "comments_title": "Commentaires et discussion",
+    "inbox_title": "Boîte de réception",
+    "inbox_bar": {
+      "title": "Barre d'actions",
+      "hint": "Affiche le statut, l'assigné, Reporter et Archiver sous une tâche ouverte depuis la boîte de réception. Désactivée, le statut et l'assigné passent dans l'en-tête et les raccourcis restent actifs."
+    },
     "region_title": "Langue et région",
     "issue_fields_title": "Champs affichés à la création de tâches",
     "issue_fields": {
@@ -1674,6 +1679,7 @@
     "member_limit_full_description_billing": "L'abonnement de l'espace de travail demande votre attention. Rétablissez-le dans Facturation pour ajouter des membres, ou retirez d'abord un membre.",
     "open_billing": "Ouvrir Facturation",
     "guest_free_tag": "Gratuit · sans siège",
+    "guest_paid_tag": "Pro et Business",
     "guest_projects_label": "Projets accessibles",
     "guest_projects_add": "Ajouter un projet…",
     "guest_projects_remove": "Retirer {{project}}",

@@ -177,6 +177,11 @@
       "hint": "Miniaturas mantêm tópicos longos compactos; clique em uma imagem para vê-la em tamanho original."
     },
     "comments_title": "Comentários e chat",
+    "inbox_title": "Caixa de entrada",
+    "inbox_bar": {
+      "title": "Barra de ações",
+      "hint": "Mostra status, responsável, adiar e arquivar abaixo de uma tarefa aberta na caixa de entrada. Desativada, status e responsável vão para o cabeçalho e os atalhos continuam funcionando."
+    },
     "region_title": "Idioma e região",
     "issue_fields_title": "Campos exibidos ao criar tarefas",
     "issue_fields": {
@@ -1674,6 +1679,7 @@
     "member_limit_full_description_billing": "A assinatura do espaço de trabalho precisa de atenção. Restaure-a em Faturamento para adicionar membros ou remova um membro primeiro.",
     "open_billing": "Abrir Faturamento",
     "guest_free_tag": "Grátis · sem assento",
+    "guest_paid_tag": "Pro e Business",
     "guest_projects_label": "Projetos que pode acessar",
     "guest_projects_add": "Adicionar projeto...",
     "guest_projects_remove": "Remover {{project}}",
