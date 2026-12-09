@@ -482,14 +482,23 @@ export const PRAutoCompleteSchema = z.object({
   target_status: z.string().optional().catch(undefined),
 }).loose();
 
+// Whether PRs can reach the workspace at all. Older backends omit it, and a
+// malformed block degrades to null like auto_complete.
+export const PRAutoLinkSchema = z.object({
+  active: z.boolean(),
+  reason: z.string().optional().catch(undefined),
+}).loose();
+
 export const IssuePullRequestsResponseSchema = z.object({
   pull_requests: z.array(GitHubPullRequestSchema).default([]),
   auto_complete: PRAutoCompleteSchema.nullable().optional().default(null).catch(null),
+  auto_link: PRAutoLinkSchema.nullable().optional().default(null).catch(null),
 }).loose();
 
 export const EMPTY_ISSUE_PULL_REQUESTS_RESPONSE: IssuePullRequestsResponse = {
   pull_requests: [],
   auto_complete: null,
+  auto_link: null,
 };
 
 // An action record from a newer server with an unknown action is dropped;
@@ -5183,7 +5192,7 @@ export const IssueWakeupSummaryRowSchema = IssueWakeupSchema.pick({
   id: true, issue_id: true, agent_id: true, agent_name: true, kind: true, mode: true,
   event_types: true, filter_task_id: true, filter_agent_name: true, interval_seconds: true,
   filter_actor_type: true, filter_actor_id: true, filter_actor_name: true,
-  cron_expression: true, timezone: true, next_fire_at: true, condition: true,
+  cron_expression: true, timezone: true, next_fire_at: true, expires_at: true, condition: true,
 }).extend({ active_count: z.number().int().positive(), event_count: z.number().int().nonnegative() });
 
 export const WorkspaceWakeupPageSchema = z.object({
