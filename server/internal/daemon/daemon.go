@@ -557,13 +557,17 @@ type repoCacheBackend interface {
 
 // Daemon is the local agent runtime that polls for and executes tasks.
 type Daemon struct {
-	cfg        Config
-	client     *Client
-	repoCache  repoCacheBackend
-	skillCache *SkillBundleCache
-	warmPool         *agent.WarmSessionPool
-	larkCLIInstaller *larkCLIInstaller
-	logger           *slog.Logger
+	cfg                  Config
+	client               *Client
+	repoCache            repoCacheBackend
+	skillCache           *SkillBundleCache
+	warmPool             *agent.WarmSessionPool
+	larkCLIInstaller     *larkCLIInstaller
+	githubStarMu         sync.Mutex
+	githubStar           *githubStarService
+	githubStarClaiming   map[string]bool
+	githubStarClaimAgain map[string]bool
+	logger               *slog.Logger
 
 	// gitCALastErr is the last applyGitCACerts failure, so a persistent one
 	// (e.g. on Windows) is logged once rather than on every repo refresh.
@@ -2362,6 +2366,11 @@ func (d *Daemon) run(ctx context.Context, healthLn net.Listener) error {
 	// preflight is never misreported as a started daemon. resolveAuth has
 	// already run, so a missing token still fails fast before we begin serving.
 	go d.serveHealth(ctx, healthLn, time.Now())
+
+	// Before the workspace sync below has the server retry the tasks of an
+	// earlier daemon.
+	d.stopLeftoverAgents(ctx)
+	defer d.recordRunningAgents()()
 
 	// Renew the PAT before the first API call, then do the initial
 	// workspace sync. Both steps live in preflightAuth so the ordering
@@ -5294,6 +5303,12 @@ func (d *Daemon) handlePendingWorkHint(runtimeID, kind string) {
 	if kind == protocol.PendingWorkKindLarkCLIEnsure {
 		if ctx := d.recoveryContext(); ctx.Err() == nil {
 			go d.ensureLarkCLIAndReport(ctx, runtimeID)
+		}
+		return
+	}
+	if kind == protocol.PendingWorkKindGithubStar {
+		if ctx := d.recoveryContext(); ctx.Err() == nil {
+			go d.handleGithubStarPendingWork(ctx, runtimeID)
 		}
 		return
 	}
@@ -9098,6 +9113,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		ChatChannelType:                  task.ChatChannelType,
 		ChatChannelDeliversFiles:         task.ChatChannelDeliversFiles,
 		DocsEnabled:                      task.DocsEnabled,
+		AgentQuestionsEnabled:            task.AgentQuestionsEnabled,
 		AutopilotRunID:                   task.AutopilotRunID,
 		AutopilotID:                      task.AutopilotID,
 		AutopilotTitle:                   task.AutopilotTitle,
@@ -9115,6 +9131,7 @@ func (d *Daemon) runTask(ctx context.Context, task Task, provider string, slot i
 		WorkspaceContext:                 task.WorkspaceContext,
 		IssueStatuses:                    convertIssueStatusesForEnv(task.IssueStatuses),
 		IssueStatusesOmitted:             task.IssueStatusesOmitted,
+		ParkedStatusKeys:                 task.ParkedStatusKeys,
 		HasProjectWorkflow:               taskHasProjectWorkflow(task),
 		ProjectWorkflowStatusMap:         taskHasProjectWorkflow(task) && task.ProjectWorkflow.StatusMap,
 		ConnectedApps:                    task.ConnectedApps,
@@ -12114,7 +12131,7 @@ func convertIssueStatusesForEnv(statuses []IssueStatusData) []execenv.IssueStatu
 	}
 	result := make([]execenv.IssueStatusForEnv, len(statuses))
 	for i, s := range statuses {
-		result[i] = execenv.IssueStatusForEnv{Key: s.Key, Name: s.Name, Category: s.Category, Description: s.Description}
+		result[i] = execenv.IssueStatusForEnv{Key: s.Key, Name: s.Name, Category: s.Category, Description: s.Description, ParksAgent: s.ParksAgent}
 	}
 	return result
 }
