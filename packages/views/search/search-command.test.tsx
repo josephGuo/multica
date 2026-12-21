@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { DEFAULT_APPEARANCE, useAppearanceStore, useInstalledThemesStore } from "@multica/core/appearance";
+import { configStore } from "@multica/core/config";
 import { buildIssueStatusCatalog } from "@multica/core/issue-statuses/queries";
 import {
   useCommandBarContextStore,
@@ -20,6 +21,7 @@ import { docDetailOptions, docTreeOptions } from "@multica/core/docs";
 import { I18nProvider } from "@multica/core/i18n/react";
 import { issueDetailOptions, issueTasksOptions, issueTimelineOptions } from "@multica/core/issues/queries";
 import { autopilotListOptions } from "@multica/core/autopilots/queries";
+import { createChatStore, registerChatStore, useChatStore } from "@multica/core/chat";
 import { chatSessionsOptions } from "@multica/core/chat/queries";
 import { quickActionListOptions } from "@multica/core/quick-actions";
 import { configureShortcutPlatform } from "@multica/core/shortcuts";
@@ -407,6 +409,7 @@ describe("SearchCommand", () => {
     mockTheme.current = "system";
     useAppearanceStore.setState(DEFAULT_APPEARANCE);
     useInstalledThemesStore.setState({ themes: [], folders: {}, fromStore: {} });
+    configStore.getState().setThemeStoreEnabled(false);
     mockCommentCollapseAll.mockReset();
     mockCommentExpandAll.mockReset();
     mockResolvedCollapseAll.mockReset();
@@ -444,6 +447,46 @@ describe("SearchCommand", () => {
     expect(screen.queryByText("Pages")).not.toBeInTheDocument();
     expect(renderedHeadings()).toEqual(["New"]);
     expect(renderedValues()).toEqual(["command:new-issue", "command:chat-with-agent"]);
+  });
+
+  it("navigates to /chat and hides the inactive shortcut keycap from Chat with an agent on wide touch web", async () => {
+    const chatStore = createChatStore({
+      storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    });
+    chatStore.setState({ floatingChatEnabled: true, isOpen: false });
+    registerChatStore(chatStore);
+
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 951 });
+    const matchMediaSpy = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({
+      matches: query === "(pointer: coarse)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }) as MediaQueryList);
+
+    try {
+      renderSearch();
+      const chatItem = document.querySelector('[data-value="command:chat-with-agent"]');
+      expect(chatItem).not.toBeNull();
+      // ⌘J is inactive on wide touch web, so its keycap must not be advertised.
+      expect(chatItem!.querySelector("kbd")).toBeNull();
+      fireEvent.click(chatItem!);
+
+      expect(useChatStore.getState().isOpen).toBe(false);
+      expect(mockPush).toHaveBeenCalledWith("/ws-test/chat");
+    } finally {
+      matchMediaSpy.mockRestore();
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: originalWidth,
+      });
+    }
   });
 
   describe("guest (MUL-9420)", () => {
@@ -624,6 +667,7 @@ describe("SearchCommand", () => {
     it("changes the mode through a submenu that marks the current mode and theme", async () => {
       const user = userEvent.setup();
       mockTheme.current = "dark";
+      configStore.getState().setThemeStoreEnabled(true);
       renderSearch();
       await user.type(input(), "theme");
       await user.click(await rowText("Change theme..."));
@@ -635,10 +679,7 @@ describe("SearchCommand", () => {
         "theme:dark",
         "theme:system",
         "color-theme:default",
-        "color-theme:pop",
-        "color-theme:github",
-        "color-theme:blueprint",
-        "color-theme:notion",
+        "theme-store:browse",
       ]);
       expect(screen.getByLabelText("Current mode").closest("[cmdk-item]")).toHaveAttribute("data-value", "theme:dark");
       expect(screen.getByLabelText("Current theme").closest("[cmdk-item]")).toHaveAttribute(
@@ -651,8 +692,28 @@ describe("SearchCommand", () => {
       expect(useSearchStore.getState().open).toBe(false);
     });
 
+    it("opens the theme store from the theme submenu when enabled", async () => {
+      const user = userEvent.setup();
+      configStore.getState().setThemeStoreEnabled(true);
+      renderSearch();
+      await user.type(input(), "theme");
+      await user.click(await rowText("Change theme..."));
+      await user.click(screen.getByText("Browse theme store..."));
+
+      expect(mockOpenModal).toHaveBeenCalledWith("theme-store");
+      expect(useSearchStore.getState().open).toBe(false);
+    });
+
     it("switches the colour theme from the theme submenu", async () => {
       const user = userEvent.setup();
+      useInstalledThemesStore.setState({
+        themes: [
+          { apiVersion: 1, id: "pop", name: "Pop", css: "" },
+          { apiVersion: 1, id: "github", name: "GitHub", css: "" },
+        ],
+        folders: {},
+        fromStore: { pop: "1.0.0", github: "1.0.0" },
+      });
       useAppearanceStore.setState({ theme: "github" });
       renderSearch();
       await user.type(input(), "主题");
