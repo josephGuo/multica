@@ -50,6 +50,10 @@ func writeHeader(b *strings.Builder) {
 	if runtimeGOOS == "windows" {
 		b.WriteString("The invocation above uses PowerShell. In Git Bash, use `\"$MULTICA_CLI_PATH\" ...`.\n\n")
 	}
+	fmt.Fprintf(b, "When `MULTICA_GH_PATH` is set, invoke `%s ...` for `gh` commands instead of resolving `gh` through PATH so login shells do not bypass Multica's GitHub credential proxy and PR sync.\n\n", multicaGHCommand())
+	if runtimeGOOS == "windows" {
+		b.WriteString("In Git Bash, use `\"$MULTICA_GH_PATH\" ...`.\n\n")
+	}
 }
 
 func multicaCLICommand() string {
@@ -57,6 +61,13 @@ func multicaCLICommand() string {
 		return `& "$env:MULTICA_CLI_PATH"`
 	}
 	return `"$MULTICA_CLI_PATH"`
+}
+
+func multicaGHCommand() string {
+	if runtimeGOOS == "windows" {
+		return `& "$env:MULTICA_GH_PATH"`
+	}
+	return `"$MULTICA_GH_PATH"`
 }
 
 // writeBackgroundTaskSafetySlim states the task-lifetime and external-work
@@ -166,15 +177,20 @@ const (
 	// GitHubCLIAuthDefault emits only commit-authoring and PR-attribution rules
 	// without advertising a managed `gh` relay entrypoint.
 	GitHubCLIAuthDefault GitHubCLIAuthMode = ""
+	// GitHubCLIAuthManagedProxy indicates that the daemon's dynamic per-repo
+	// `gh` proxy is wired via MULTICA_GH_PATH and `multica gh` (supporting
+	// on-demand multi-repo Bot tokens, personal local fallback, and PR sync).
+	GitHubCLIAuthManagedProxy GitHubCLIAuthMode = "managed_proxy"
 	// GitHubCLIAuthManagedRelay indicates that MULTICA_GH_PATH and `multica gh`
 	// are provisioned with a daemon-minted Managed Bot GH_TOKEN for this turn.
 	GitHubCLIAuthManagedRelay GitHubCLIAuthMode = "managed_relay"
 	// GitHubCLIAuthCustomEnv indicates that the agent's explicit custom_env
 	// supplies GitHub CLI credentials instead of the managed bot relay.
 	GitHubCLIAuthCustomEnv GitHubCLIAuthMode = "custom_env"
-	// GitHubCLIAuthUnavailable indicates that Managed Bot GH token minting
-	// failed on a cross-user/unattended task and host GitHub credentials are
-	// isolated fail-closed.
+	// GitHubCLIAuthUnavailable indicates that Managed Bot GH authentication is
+	// unavailable for this turn (paused or token minting failed on a
+	// cross-user/unattended task) and host GitHub credentials are isolated
+	// fail-closed.
 	GitHubCLIAuthUnavailable GitHubCLIAuthMode = "unavailable"
 )
 
@@ -213,8 +229,10 @@ func BuildGitIdentityBlockWithAuth(mode, agentName, initiatorName, initiatorGitH
 	}
 	fmt.Fprintf(&b, "When creating a GitHub pull request, include this attribution line in the PR body: `%s`.", strings.Join(parts, " · "))
 	switch ghAuthMode {
+	case GitHubCLIAuthManagedProxy:
+		fmt.Fprintf(&b, " For GitHub CLI commands, invoke `%s` (or `%s gh`) when `MULTICA_GH_PATH` is set so shell PATH changes cannot bypass the managed credential proxy. Operations outside connected GitHub App scope (such as creating a new repository, changing repository settings/secrets, or working on an unconnected repository) automatically fall back to local `gh` on personal local runtimes; when that happens, note in your reply that local `gh` identity was used.", multicaGHCommand(), multicaCLICommand())
 	case GitHubCLIAuthManagedRelay:
-		b.WriteString(" For GitHub CLI commands, invoke `\"$MULTICA_GH_PATH\"` (or `\"$MULTICA_CLI_PATH\" gh`) so shell PATH changes cannot bypass the managed bot token.")
+		fmt.Fprintf(&b, " For GitHub CLI commands, invoke `%s` (or `%s gh`) so shell PATH changes cannot bypass the managed bot token.", multicaGHCommand(), multicaCLICommand())
 	case GitHubCLIAuthCustomEnv:
 		b.WriteString(" For GitHub CLI commands, invoke `gh` directly using this agent's configured environment credentials.")
 	case GitHubCLIAuthUnavailable:
@@ -893,7 +911,7 @@ func writeWorkflowHeader(b *strings.Builder) {
 // Room shape is run context rather than an agent/provider invariant, so it is
 // emitted by daemon.BuildPrompt instead of fragmenting this cached brief across
 // group, direct, and unknown-audience chat sessions (MUL-5377, MUL-5442).
-func writeWorkflowChat(b *strings.Builder) {
+func writeWorkflowChat(b *strings.Builder, ctx TaskContextForEnv) {
 	b.WriteString("**You are in chat mode.**\n\n")
 	b.WriteString("- Respond conversationally and helpfully to the user's message\n")
 	b.WriteString("- You have full access to the `multica` CLI to look up issues, workspace info, members, agents, etc.\n")
@@ -903,6 +921,18 @@ func writeWorkflowChat(b *strings.Builder) {
 	b.WriteString("- If the task requires code changes, use `multica repo checkout <url>` to get the code first. Use `--ref <branch-or-sha>` when you need an exact revision\n")
 	b.WriteString("- When you act toward someone else for the user (ask a person or agent something, hand off work, request a review, send an email or message) and they want the outcome back (a decision, an answer, a review, work done), or whenever you promise to report back later, create a chat wakeup before you reply — read `multica chat wakeup create --help` first. If they only wanted someone told, don't; when unsure, ask in your reply\n")
 	b.WriteString("- Keep responses concise and direct\n\n")
+	if ctx.IsProjectMainChat {
+		b.WriteString("### Project Lead Agent Contract\n\n")
+		b.WriteString("- You are the **Lead Agent** for this Project. Stay lightweight and high-leverage in this main chat: focus on clarifying goals, lightweight research, breaking work into concrete execution issues, and keeping the Project Overview up to date.\n")
+		b.WriteString("- Delegate heavy work (writing/refactoring code, running test suites, deep multi-step investigations) by creating Issues inside this Project (`--project <project_id>`) assigned to the right specialist agent rather than doing heavy implementation inline in chat.\n")
+		b.WriteString("- Whenever you create or reference project issues, include clickable `[IDENTIFIER](mention://issue/<issue-id>)` links so the UI renders live status cards.\n")
+		b.WriteString("- Child issue status changes do NOT automatically interrupt this chat. When you dispatch 1 or a batch of issues whose outcomes you want to review or synthesize, create a native conditional Chat Wakeup BEFORE replying:\n")
+		b.WriteString("  - Single issue: `multica chat wakeup create --until-issue <id> --state ready --title \"<short goal>\" --instruction \"<what to synthesize>\"`\n")
+		b.WriteString("  - Multiple issues (all of them, or the key subset you want first): `multica chat wakeup create --until-issues <id1>,<id2>,... --state ready --wake-on-blocked --title \"<short goal>\" --instruction \"<what to synthesize>\"`\n")
+		b.WriteString("  - State briefly in your reply which issues you are waiting on and when you will report back. Skip creating a wakeup for low-priority or FYI issues that do not need follow-up.\n")
+		b.WriteString("- When woken by a `[PROJECT CHECK-IN]`, inspect only what changed, summarize actionable findings with clickable issue links, and propose next steps without batch-creating issues or overwriting Overview unasked. If nothing warrants interrupting the user, run `multica project checkin-silent <project-id> --note \"<reason>\"` and end without replying.\n")
+		b.WriteString("- To update the Project Overview without overwriting human edits, prefer targeted partial edits (`multica project edit-description <project-id> --old \"...\" --new \"...\"`) or propose the exact update in chat first.\n\n")
+	}
 }
 
 // writeWorkflowDocComment emits the stable rules of a doc discussion run
@@ -991,6 +1021,9 @@ func writeWorkflowIssue(b *strings.Builder, ctx TaskContextForEnv) {
 		b.WriteString("4. **Post your final results as a comment** (unless your outcome is `no_action` — see the no_action rule in your Squad Operating Protocol): post it with `multica issue comment add` using the platform-correct non-inline mode from ## Comment Formatting (never inline `--content`). When the per-turn user message carries a triggering comment, reply in its thread with the `--parent` value it gives you for THIS turn (never one from an earlier turn); when it lists several threads, post one reply per thread. With no triggering comment, post a new top-level comment. Your results are only visible to the user if posted via this CLI call; text in your terminal or run logs is NOT delivered.\n")
 	} else {
 		b.WriteString("4. **Post your final results as a comment — this step is mandatory**: post it with `multica issue comment add` using the platform-correct non-inline mode from ## Comment Formatting (never inline `--content`). When the per-turn user message carries a triggering comment, reply in its thread with the `--parent` value it gives you for THIS turn (never one from an earlier turn); when it lists several threads, post one reply per thread. With no triggering comment, post a new top-level comment. `## Output` states why this call is the only delivery channel.\n")
+	}
+	if askQuestionsInBrief(ctx) {
+		b.WriteString(askQuestionStep4Line)
 	}
 	if ctx.HasProjectWorkflow && ctx.ProjectWorkflowStatusMap {
 		b.WriteString("5. Before exiting, confirm the issue's status in `[Project workflow]` matches where things actually stand.\n\n")
@@ -1522,7 +1555,7 @@ func buildMetaSkillSegments(provider string, ctx TaskContextForEnv) (string, []b
 	writeWorkflowHeader(&b)
 	switch taskKind {
 	case kindChat:
-		writeWorkflowChat(&b)
+		writeWorkflowChat(&b, ctx)
 	case kindDocComment:
 		writeWorkflowDocComment(&b)
 	case kindQuickCreate:
