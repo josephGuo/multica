@@ -57,7 +57,7 @@
 /* Crisp 1-physical-pixel structural dividers on 2x+ Retina displays for the
  * main shell boundaries (sidebar/list column edge, page header rule). */
 @media (min-resolution: 2dppx) {
-  [data-mc="sidebar"] > div,
+  [data-slot="space-panel"] > div,
   [data-slot="list-column"] > div {
     border-right-width: 0.5px;
   }
@@ -243,7 +243,7 @@
 }
 
 .animate-inbox-enter-fade {
-  animation: inbox-enter-fade 130ms ease-out backwards;
+  animation: inbox-enter-fade var(--duration-ui-fast, 150ms) var(--ease-ui-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -299,7 +299,7 @@
 }
 
 .animate-chat-enter-fade {
-  animation: chat-enter-fade 130ms ease-out backwards;
+  animation: chat-enter-fade var(--duration-ui-fast, 150ms) var(--ease-ui-out) backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -348,6 +348,23 @@
 
 .animate-chat-impulse {
   animation: chat-impulse 1.6s ease-in-out infinite;
+}
+
+/* Checkbox self-drawing check stroke: subtle tactile draw-in over 150ms. */
+@keyframes checkbox-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-checkbox-draw path,
+.animate-checkbox-draw polyline {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: checkbox-draw var(--duration-ui-fast, 150ms) var(--ease-ui-out) both;
 }
 
 /* Status badge live indicator: a soft halo expands from the leading dot and
@@ -466,6 +483,115 @@
   color: var(--sidebar-accent-foreground);
 }
 
+/* Active navigation, sidebar, and command-palette icons: solid geometric body
+ * with crisp surface-colored detail cuts (aligned with SidebarToggleIcon's
+ * solid-block grammar). Covers both the current shell (AppRail, PanelLink,
+ * Settings, Sidebar, DocTree, Command) and Multica 1.0 (V1Sidebar,
+ * V1SettingsSidebar, bottom dock, and collapsed icon rail). */
+:is(
+  [data-mc="nav-item"][data-active]:not([data-active="false"]),
+  [data-mc="nav-item"][aria-current="page"],
+  [data-sidebar="menu-button"][data-active]:not([data-active="false"]),
+  [data-located]:not([data-located="false"])
+) {
+  --icon-cut: var(--nav-item-active-background, var(--sidebar-accent));
+}
+
+:is(
+  [data-slot="app-rail"] [aria-current="page"],
+  [data-space][aria-current="page"],
+  [data-slot="v1-bottom-dock"] [aria-current="page"],
+  [data-slot="v1-sidebar-rail"] [aria-current="page"]
+) {
+  --icon-cut: var(--rail-item-active-background, var(--sidebar-accent));
+}
+
+:is(
+  [data-slot="command-item"][data-selected]:not([data-selected="false"]),
+  [data-mc="palette-item"][data-selected]:not([data-selected="false"])
+) {
+  --icon-cut: var(--menu-item-hover-background, var(--accent));
+}
+
+:is(
+  [data-mc="nav-item"][data-active]:not([data-active="false"]),
+  [data-mc="nav-item"][aria-current="page"],
+  [data-slot="app-rail"] [aria-current="page"],
+  [data-space][aria-current="page"],
+  [data-sidebar="menu-button"][data-active]:not([data-active="false"]),
+  [data-slot="v1-bottom-dock"] [aria-current="page"],
+  [data-slot="v1-sidebar-rail"] [aria-current="page"],
+  [data-slot="command-item"][data-selected]:not([data-selected="false"]),
+  [data-mc="palette-item"][data-selected]:not([data-selected="false"]),
+  [data-located]:not([data-located="false"])
+) svg.icon .icon-body {
+  fill: currentColor;
+  fill-opacity: 1;
+}
+
+/* Area-chart fills stay translucent so the foreground trend line keeps contrast. */
+:is(
+  [data-mc="nav-item"][data-active]:not([data-active="false"]),
+  [data-mc="nav-item"][aria-current="page"],
+  [data-slot="app-rail"] [aria-current="page"],
+  [data-space][aria-current="page"],
+  [data-sidebar="menu-button"][data-active]:not([data-active="false"]),
+  [data-slot="v1-bottom-dock"] [aria-current="page"],
+  [data-slot="v1-sidebar-rail"] [aria-current="page"],
+  [data-slot="command-item"][data-selected]:not([data-selected="false"]),
+  [data-mc="palette-item"][data-selected]:not([data-selected="false"]),
+  [data-located]:not([data-located="false"])
+) svg.icon.icon-bar-chart3 .icon-body {
+  fill-opacity: 0.35;
+}
+
+:is(
+  [data-mc="nav-item"][data-active]:not([data-active="false"]),
+  [data-mc="nav-item"][aria-current="page"],
+  [data-slot="app-rail"] [aria-current="page"],
+  [data-space][aria-current="page"],
+  [data-sidebar="menu-button"][data-active]:not([data-active="false"]),
+  [data-slot="v1-bottom-dock"] [aria-current="page"],
+  [data-slot="v1-sidebar-rail"] [aria-current="page"],
+  [data-slot="command-item"][data-selected]:not([data-selected="false"]),
+  [data-mc="palette-item"][data-selected]:not([data-selected="false"]),
+  [data-located]:not([data-located="false"])
+) svg.icon .icon-cut {
+  stroke: var(--icon-cut, var(--sidebar-accent));
+}
+
+:is(
+  [data-mc="nav-item"][data-active]:not([data-active="false"]),
+  [data-mc="nav-item"][aria-current="page"],
+  [data-slot="app-rail"] [aria-current="page"],
+  [data-space][aria-current="page"],
+  [data-sidebar="menu-button"][data-active]:not([data-active="false"]),
+  [data-slot="v1-bottom-dock"] [aria-current="page"],
+  [data-slot="v1-sidebar-rail"] [aria-current="page"],
+  [data-slot="command-item"][data-selected]:not([data-selected="false"]),
+  [data-mc="palette-item"][data-selected]:not([data-selected="false"]),
+  [data-located]:not([data-located="false"])
+) svg.icon circle.icon-cut {
+  fill: var(--icon-cut, var(--sidebar-accent));
+  stroke: none;
+}
+
+:is(
+  [data-mc="nav-item"][data-active]:not([data-active="false"]),
+  [data-mc="nav-item"][aria-current="page"],
+  [data-slot="app-rail"] [aria-current="page"],
+  [data-space][aria-current="page"],
+  [data-sidebar="menu-button"][data-active]:not([data-active="false"]),
+  [data-slot="v1-bottom-dock"] [aria-current="page"],
+  [data-slot="v1-sidebar-rail"] [aria-current="page"],
+  [data-slot="command-item"][data-selected]:not([data-selected="false"]),
+  [data-mc="palette-item"][data-selected]:not([data-selected="false"]),
+  [data-located]:not([data-located="false"])
+) svg.icon .icon-cut-fill {
+  fill: var(--icon-cut, var(--sidebar-accent));
+  stroke: none;
+}
+
 /* Sidebar resizing follows the same cursor contract as
  * react-resizable-panels: the resize cursor survives leaving the narrow rail
  * and wins over descendants with their own cursor declarations. Live width is
@@ -491,6 +617,9 @@ html[data-dnd-dragging="true"] * {
 [data-sidebar-resizing="true"] [data-slot="sidebar-container"],
 [data-sidebar-resizing="true"] [data-sidebar-resize-consumer],
 [data-sidebar-resizing="true"] [data-slot="space-panel"],
+[data-sidebar-resizing="true"] [data-slot="v1-sidebar"],
+[data-sidebar-resizing="true"] [data-slot="v1-sidebar-content"],
+[data-sidebar-resizing="true"] [data-slot="v1-sidebar-rail"],
 [data-sidebar-resizing="true"] [data-slot="list-column"] {
   transition: none !important;
 }
@@ -499,7 +628,7 @@ html[data-dnd-dragging="true"] * {
   background-color: var(--sidebar-border);
 }
 
-[data-sidebar-resizing="true"] [data-slot="space-panel-resize"]::after {
+[data-slot="space-panel-resize"][data-resizing="true"]::after {
   background-color: color-mix(in oklab, var(--ring) 60%, transparent);
 }
 
@@ -514,8 +643,8 @@ html[data-sidebar-resizing="true"] {
  * directly to the final state. */
 [data-right-sidebar-panel][data-right-sidebar-motion="enabled"] {
   transition-property: flex-grow;
-  transition-duration: 220ms;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: var(--duration-ui-standard, 200ms);
+  transition-timing-function: var(--ease-ui-out);
 }
 
 /* While a panel separator is dragged (ResizableHandle marks <html>), the
@@ -537,7 +666,7 @@ html[data-resizing] [data-right-sidebar-panel] {
  * Keep space reserved and keyboard access intact when mouse actions fade out.
  * Portaled menus hold their trigger visible even after focus leaves the block. */
 [data-comment-actions] {
-  transition: opacity 120ms ease-out;
+  transition: opacity var(--duration-ui-fast, 150ms) var(--ease-ui-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -562,6 +691,9 @@ html[data-resizing] [data-right-sidebar-panel] {
   .animate-onboarding-enter,
   .animate-chat-impulse,
   .animate-badge-live,
+  .animate-checkbox-draw,
+  .animate-checkbox-draw path,
+  .animate-checkbox-draw polyline,
   .shimmer-text-window,
   .shimmer-text-copy,
   .animate-nav-progress-sweep {

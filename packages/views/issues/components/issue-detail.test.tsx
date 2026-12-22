@@ -13,7 +13,7 @@ import {
   READING_COLUMN_SELECTOR,
   createTestQueryClient,
   renderIssueDetail,
-  hasHighlightedCommentBackground,
+  hasHighlightedComment,
   resetIssueDetailTestState,
 } from "../../test/issue-detail-harness";
 import { IssueDetail } from "./issue-detail";
@@ -116,7 +116,7 @@ describe("IssueDetail (shared)", () => {
     expect(screen.getByRole("button", { name: "Show in comments" })).toBeInTheDocument();
     expect(mockApiObj.listComments).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Show in comments" }));
-    await waitFor(() => expect(hasHighlightedCommentBackground(
+    await waitFor(() => expect(hasHighlightedComment(
       document.getElementById("comment-older-comment"),
     )).toBe(true));
     expect(mockApiObj.listComments).toHaveBeenCalledWith("issue-1", { thread: "older-comment" });
@@ -154,7 +154,7 @@ describe("IssueDetail (shared)", () => {
     };
     renderIssueDetail();
     await showInComments();
-    await waitFor(() => expect(hasHighlightedCommentBackground(
+    await waitFor(() => expect(hasHighlightedComment(
       document.getElementById("comment-image-reply"),
     )).toBe(true));
     await act(async () => { await new Promise((resolve) => window.setTimeout(resolve, 150)); });
@@ -663,11 +663,28 @@ describe("IssueDetail (shared)", () => {
     );
   }
 
-  it("keeps the peek's host controls while the issue is loading", () => {
+  it("keeps the peek's host controls and fallback open-full-page link while the issue is loading", () => {
     mockApiObj.getIssue.mockReturnValue(new Promise(() => {}));
     renderPeek();
     expect(screen.getByTestId("peek-nav")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close preview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open full page" })).toHaveAttribute(
+      "href",
+      "/test/issues/issue-1",
+    );
+  });
+
+  it("keeps the peek's host controls and fallback open-full-page link when the issue read fails", async () => {
+    mockApiObj.getIssue.mockRejectedValue(new ApiError("Server error", 500, "Internal Server Error"));
+    renderPeek("issue-1");
+    await waitFor(() => {
+      expect(screen.getByText("Could not load issue.")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Close preview" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open full page" })).toHaveAttribute(
+      "href",
+      "/test/issues/issue-1",
+    );
   });
 
   it("keeps the peek's host controls when the issue cannot be loaded", async () => {
@@ -708,8 +725,25 @@ describe("IssueDetail (shared)", () => {
     // The host's controls replace the sidebar toggle.
     expect(screen.getByTestId("peek-nav")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close preview" })).toBeInTheDocument();
-    // The header leaf names the issue by identifier only — the title is right below.
-    expect(screen.getByRole("link", { name: mockIssue.identifier })).toBeInTheDocument();
+    // The header leaf opens the full issue page via the compact identifier hover link
+    // (accessible name includes both identifier and action, no duplicate fallback button once loaded,
+    // and trailing arrow stays visible in narrow panes).
+    const openLinks = screen.getAllByRole("link", { name: /Open full page/i });
+    expect(openLinks).toHaveLength(1);
+    const openFullPageLink = screen.getByRole("link", {
+      name: `${mockIssue.identifier}: Open full page`,
+    });
+    expect(openFullPageLink).toHaveAttribute("href", `/test/issues/${mockIssue.identifier}`);
+    expect(openFullPageLink).toHaveTextContent(mockIssue.identifier);
+    expect(openFullPageLink).not.toHaveTextContent("Implement authentication");
+    const arrowIcon = openFullPageLink.querySelector("svg");
+    expect(arrowIcon).not.toBeNull();
+    expect(arrowIcon?.getAttribute("class") ?? "").not.toContain("@max-[28rem]/issue-header:hidden");
+
+    fireEvent.focus(openFullPageLink);
+    await waitFor(() => {
+      expect(document.querySelector("[data-slot=tooltip-content]")).toHaveTextContent("Open full page");
+    });
   });
 
   it("reveals the header's clipped identifier and title on hover", async () => {

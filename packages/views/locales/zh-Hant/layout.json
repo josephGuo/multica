@@ -136,7 +136,10 @@
   },
   "bottom_bar": {
     "label": "狀態列",
-    "working_other": "{{count}} 個 AI 代理正在工作"
+    "working_other": "{{count}} 個 AI 代理正在工作",
+    "realtime_paused": "即時更新已暫停",
+    "realtime_reconnect": "重連",
+    "realtime_paused_hint": "即時連線已中斷，目前正在背景定時重新整理，點擊立即重新連線並更新。"
   },
   "panels": {
     "work": {
@@ -289,5 +292,33 @@
     "copy_table": "複製表格",
     "copied": "已複製",
     "copy_failed": "複製失敗"
+  },
+  "v1": {
+    "search_placeholder": "搜尋或跳轉...",
+    "workbench": "工作台",
+    "automation": "自動化",
+    "all_agents": "全部智能體",
+    "all_projects": "全部專案",
+    "squad_badge": "小隊",
+    "back_to_workspace": "返回工作區",
+    "settings_capabilities": "能力與基建",
+    "pin_to_sidebar": "釘選至側欄",
+    "unpin_from_sidebar": "取消釘選",
+    "hide_from_sidebar": "從側欄隱藏",
+    "show_in_sidebar": "在側欄顯示",
+    "customize_agents": "管理智能體顯示",
+    "customize_projects": "管理專案顯示",
+    "visible_count": "預設顯示數量",
+    "open_profile": "檢視詳情",
+    "open_chat": "開始對話",
+    "no_agents": "尚無智能體",
+    "no_projects": "尚無專案",
+    "issues_all": "全部任務",
+    "issues_mine": "我的任務",
+    "issues_views": "檢視",
+    "collapse_sidebar": "收起側欄",
+    "directory_all": "全部",
+    "open_squad": "開啟小隊",
+    "quota_attention": "執行額度偏緊"
   }
 }
