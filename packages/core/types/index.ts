@@ -166,7 +166,7 @@ export type {
   PluginInvocation,
   PluginMCPTool,
 } from "./plugin";
-export type { InboxItem, InboxSeverity, InboxItemType, InboxWorkspaceUnread, ArchivedInboxPage, ArchivedInboxFacets, SnoozedInboxIssue } from "./inbox";
+export type { InboxItem, InboxSeverity, InboxItemType, InboxWorkspaceUnread, InboxUnarchiveResult, ArchivedInboxPage, ArchivedInboxFacets, SnoozedInboxIssue } from "./inbox";
 export type { AutoArchiveKey, NotificationGroupKey, NotificationGroupValue, NotificationPreferences, NotificationPreferenceResponse, OthersIssuesValue } from "./notification-preference";
 export type { AgentQuestion, AgentQuestionAnswer, AgentQuestionAnswerItem, AgentQuestionFields, AgentQuestionItem, AgentQuestionOption, Comment, CommentReplyAction, CommentReplyActionFields, CommentType, CommentAuthorType, CommentSupplementReceipt, CommentSupplementStatus, CommentTriggerPreview, CommentTriggerPreviewAgent, CommentTriggerSource, CommentTriggerOutcome, CommentTriggerStatus, Reaction } from "./comment";
 export type { Label, LabelResourceType, CreateLabelRequest, UpdateLabelRequest, ListLabelsResponse, IssueLabelsResponse, ResourceLabelsResponse } from "./label";
@@ -237,6 +237,7 @@ export type {
   ProjectProgress,
   CheckinQuietHours,
   ProjectCheckinStatus,
+  CompactProjectChatResponse,
   ProjectActivityEntry,
   ProjectActivityPage,
   ListProjectMembersResponse,
@@ -377,6 +378,7 @@ export type {
 } from "./telegram";
 export type {
   Autopilot,
+  AutopilotSchedule,
   AutopilotStatus,
   AutopilotExecutionMode,
   AutopilotAssigneeType,
@@ -474,6 +476,7 @@ export type {
   WorkspaceAutopilotAddonCheckoutStatus,
   WorkspaceAutopilotAddonCheckout,
   WorkspacePlanChangeHold,
+  WorkspaceScheduledPlanChange,
   WorkspaceTrial,
   WorkspaceTrialState,
   CreateWorkspaceSubscriptionCheckoutRequest,

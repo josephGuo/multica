@@ -12,11 +12,10 @@ import {
 } from "react";
 import { AnimatePresence } from "motion/react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { isEditableShortcutTarget } from "@multica/core/shortcuts";
-import { isImeComposing } from "@multica/core/utils";
 import type { InboxItem } from "@multica/core/types";
 import type { InboxView } from "./inbox-view";
 import { InboxListItem } from "./inbox-list-item";
+import { handleListArrowKey } from "./inbox-row-navigation";
 import {
   V1AnimatedInboxRow,
   V1RowArrivalHighlight,
@@ -33,10 +32,17 @@ export interface InboxListLiveMotion {
   arrivals: ReadonlyMap<string, V1RowArrivalMark>;
 }
 
+/** Kept-in-place state for the open row after it leaves the live Inbox list. */
+export interface InboxListKeptRow {
+  itemId: string;
+  label: string;
+  settled: boolean;
+}
+
 // Sizing only (like the board's card estimate): the seed's trailing spacer
 // and Virtuoso's defaultItemHeight share this value so the scroller's height
 // is truthful from the first frame and a restored offset sticks. A row is
-// two text lines (body + caption) plus py-2.5.
+// two text lines (body + caption) plus py-2.
 const INBOX_ROW_ESTIMATED_HEIGHT = 58;
 
 /**
@@ -64,6 +70,7 @@ export function InboxList({
   items,
   view,
   selectedKey,
+  keptRow,
   onLoadMore,
   loadingMore = false,
   loadMoreError = false,
@@ -80,6 +87,8 @@ export function InboxList({
   items: InboxItem[];
   view: InboxView;
   selectedKey: string;
+  /** Open row kept in place after auto-archive/snooze/filter drop (`keepOpenInboxRow`). */
+  keptRow?: InboxListKeptRow | null;
   onLoadMore?: () => void;
   loadingMore?: boolean;
   loadMoreError?: boolean;
@@ -187,46 +196,21 @@ export function InboxList({
     [focusList, onSelect],
   );
 
-  // Arrow keys move the selection instead of scrolling the container — what
-  // every mail-style list does (MUL-5622). Bound to the scroll container
-  // rather than the document so it only fires while focus is inside the list:
-  // pressing Down while reading the issue detail must not swap the row out
-  // from under the reader.
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disableArrowKeys) return;
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    // A menu, editor, or text field that already acted on the arrow key owns
-    // it; so does an IME candidate list mid-composition.
-    if (event.defaultPrevented || isImeComposing(event)) return;
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    if (isEditableShortcutTarget(event.target)) return;
-
-    // Claim the key even at the ends of the list: falling through to the
-    // native scroll there would move the viewport away from the selected row.
-    event.preventDefault();
-    focusList();
-
-    const current = items.findIndex(
-      (item) => (item.issue_id ?? item.id) === selectedKey,
-    );
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    // Nothing selected yet: Down enters the list at the top, Up at the bottom.
-    const nextIndex =
-      current < 0
-        ? step === 1
-          ? 0
-          : items.length - 1
-        : Math.min(Math.max(current + step, 0), items.length - 1);
-    if (nextIndex === current) return;
-    const nextItem = items[nextIndex];
-    if (!nextItem) return;
-
-    // Virtuoso's own scrollIntoView, never the DOM element's: the target row
-    // may not be mounted, and the native call scrolls ancestors too. It is a
-    // no-op while the row is already fully visible, so a selection moving
-    // inside the viewport does not scroll the list.
-    virtuosoRef.current?.scrollIntoView({ index: nextIndex });
-    onSelect(nextItem);
+    handleListArrowKey(event, {
+      keys: items.map((item) => item.issue_id ?? item.id),
+      selectedKey,
+      focusList,
+      onStep: (index) => {
+        // Virtuoso's own scrollIntoView, never the DOM element's: the target row
+        // may not be mounted, and the native call scrolls ancestors too. It is a
+        // no-op while the row is already fully visible, so a selection moving
+        // inside the viewport does not scroll the list.
+        virtuosoRef.current?.scrollIntoView({ index });
+        onSelect(items[index]!);
+      },
+    });
   };
 
   const loadMore = useCallback(() => {
@@ -278,6 +262,8 @@ export function InboxList({
                     item={item}
                     view={view}
                     isSelected={rowKey === selectedKey}
+                    kept={keptRow?.itemId === item.id ? keptRow.label : null}
+                    settled={keptRow?.itemId === item.id && keptRow.settled}
                     onClick={() => selectItem(item)}
                     onAction={() => onAction(item.id)}
                   />
@@ -294,7 +280,7 @@ export function InboxList({
           emptyContent ? (
             <div className="flex flex-1 min-h-0 flex-col">{emptyContent}</div>
           ) : !onLoadMore ? (
-            <div className="px-5 pt-2.5 pb-1.5 text-caption text-muted-foreground">
+            <div className="px-5 pt-3 pb-1.5 text-caption text-muted-foreground">
               <p>{emptyLabel ?? t(($) => $.list.empty)}</p>
               {emptyAction && <div className="mt-3">{emptyAction}</div>}
             </div>
@@ -316,7 +302,7 @@ export function InboxList({
       <div className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable]">
         {/* On the column title's edge, like Chat's empty list. The detail
             pane beside it carries the large empty state. */}
-        {!onLoadMore && <div className="px-5 pt-2.5 pb-1.5 text-caption text-muted-foreground">
+        {!onLoadMore && <div className="px-5 pt-3 pb-1.5 text-caption text-muted-foreground">
           <p>
             {emptyLabel ??
               (isArchivedView
@@ -339,6 +325,8 @@ export function InboxList({
           item={item}
           view={view}
           isSelected={rowKey === selectedKey}
+          kept={keptRow?.itemId === item.id ? keptRow.label : null}
+          settled={keptRow?.itemId === item.id && keptRow.settled}
           onClick={() => selectItem(item)}
           onAction={() => onAction(item.id)}
         />

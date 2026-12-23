@@ -66,6 +66,7 @@ func normalizeCommentQuestion(w http.ResponseWriter, in *agentquestion.Payload, 
 // /api/comments/{commentId}/question-answer.
 type AnswerCommentQuestionRequest struct {
 	Answers []agentquestion.Answer `json:"answers"`
+	Note    string                 `json:"note,omitempty"`
 }
 
 // AnswerCommentQuestionResponse returns both sides of the exchange so the
@@ -166,13 +167,19 @@ func (h *Handler) AnswerCommentQuestion(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "invalid answer: "+err.Error())
 		return
 	}
-	content := agentquestion.RenderAnswer(payload, answers)
+	note, err := agentquestion.NormalizeNote(sanitizeNullBytes(req.Note))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid note: "+err.Error())
+		return
+	}
+	content := agentquestion.RenderAnswer(payload, answers, note)
 	if writeIfFieldTooLong(w, fieldlimit.CheckCommentContent(content, "")) {
 		return
 	}
 	answerJSON, err := json.Marshal(agentquestion.AnswerPayload{
 		QuestionCommentID: uuidToString(question.ID),
 		Answers:           answers,
+		Note:              note,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to encode answer")
@@ -289,6 +296,20 @@ func (h *Handler) AnswerCommentQuestion(w http.ResponseWriter, r *http.Request) 
 	}
 	if started {
 		h.archiveActorInboxOnAgentTrigger(ctx, workspaceID, uuidToString(issue.ID), actorType, actorID)
+	}
+	// Retire this question's own agent_question reminders before returning 201
+	// so an immediate primary inbox read (`?fresh=1`) never sees the answered
+	// question still active while the async comment listener catches up. The
+	// listener's archiveAnsweredQuestionInbox remains as an idempotent fallback.
+	if archivedQuestionRows, err := h.Queries.ArchiveInboxByIssueTypeAndComment(ctx, db.ArchiveInboxByIssueTypeAndCommentParams{
+		WorkspaceID: result.question.WorkspaceID,
+		IssueID:     result.question.IssueID,
+		Type:        agentQuestionInboxType,
+		CommentID:   uuidToString(result.question.ID),
+	}); err != nil {
+		slog.Warn("answer question: archive question reminders failed", append(logger.RequestAttrs(r), "error", err, "comment_id", uuidToString(question.ID))...)
+	} else {
+		h.publishArchivedQuestionReminder(result.question, archivedQuestionRows)
 	}
 	if answerSaved != nil {
 		answerSaved(ctx, answer)
