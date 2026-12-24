@@ -77,6 +77,7 @@ import type {
   IssueTableRowsRequest,
   IssueTableRowsResponse,
   Agent,
+  AgentDetail,
   MikaBootstrapResponse,
   CreateAgentRequest,
   AgentBuilderRuntimeSwitch,
@@ -493,6 +494,8 @@ import {
   ProjectCheckinStatusSchema,
   CompactProjectChatResponseSchema,
   ProjectActivityPageSchema,
+  ProjectChatActivitySchema,
+  type ProjectChatActivity,
   EMPTY_PROJECT_ACTIVITY_PAGE,
   ListProjectMembersResponseSchema,
   ListPrivateProjectsResponseSchema,
@@ -617,7 +620,7 @@ import {
   EMPTY_ISSUE_UNREAD_PAGE,
   SubscribedIssueIdsSchema,
   InvolvedSquadIdsSchema,
-  IssueInboxReadSchema,
+  InboxReadSchema,
   InboxDeleteSchema,
   InboxUnarchiveSchema,
   InboxItemListSchema,
@@ -1003,6 +1006,15 @@ export const CHAT_DRAFT_RESTORE_CAPABILITY = "chat-draft-restore-v1";
 export const WORKSPACE_GUESTS_CAPABILITY = "workspace-guests-v1";
 
 /**
+ * Advertised in X-Client-Capabilities on the agent list: this client reads an
+ * agent's instructions and skill descriptions from `getAgent`, so the list may
+ * leave them out. Without it the server keeps sending them to web and desktop,
+ * because builds released before this render a list row as the agent's page.
+ * Must stay in sync with protocol.AppCapabilityAgentListSummaryV1.
+ */
+export const AGENT_LIST_SUMMARY_CAPABILITY = "agent-list-summary-v1";
+
+/**
  * Body shared by both unsubscribe endpoints: an omitted target means "the
  * caller", which the server resolves from the request actor.
  */
@@ -1087,6 +1099,12 @@ function isReplayableBody(body: BodyInit | null | undefined): boolean {
 // save sent from a `pagehide` handler has to be `keepalive` to arrive.
 let pageClosing = false;
 if (typeof window !== "undefined") {
+  // All that Safari fires when it closes one of several tabs. The page may also
+  // stay, as it does for a link to a download, and only then does the timer run.
+  window.addEventListener("beforeunload", () => {
+    pageClosing = true;
+    setTimeout(() => { pageClosing = false; }, 0);
+  }, { capture: true });
   window.addEventListener("pagehide", () => { pageClosing = true; }, { capture: true });
   window.addEventListener("pageshow", () => { pageClosing = false; }, { capture: true });
 }
@@ -2461,7 +2479,7 @@ export class ApiClient {
     id: string,
     options?: { signal?: AbortSignal; workspace?: WorkspaceScope },
   ): Promise<Issue> {
-    const raw = await this.fetch<unknown>(`/api/issues/${encodeURIComponent(id)}`, {
+    const raw = await this.fetch<unknown>(`/api/issues/${encodeURIComponent(id)}?include=sub_issue_layout`, {
       signal: options?.signal,
       headers: workspaceHeader(options?.workspace),
     });
@@ -2984,10 +3002,12 @@ export class ApiClient {
     const search = new URLSearchParams();
     if (params?.workspace_id) search.set("workspace_id", params.workspace_id);
     if (params?.include_archived) search.set("include_archived", "true");
-    return this.fetch(`/api/agents?${search}`);
+    return this.fetch(`/api/agents?${search}`, {
+      headers: { "X-Client-Capabilities": AGENT_LIST_SUMMARY_CAPABILITY },
+    });
   }
 
-  async getAgent(id: string): Promise<Agent> {
+  async getAgent(id: string): Promise<AgentDetail> {
     return this.fetch(`/api/agents/${id}`);
   }
 
@@ -3008,7 +3028,7 @@ export class ApiClient {
     }
   }
 
-  async createAgent(data: CreateAgentRequest): Promise<Agent> {
+  async createAgent(data: CreateAgentRequest): Promise<AgentDetail> {
     assertAgentConversationStartersWriteSupported(data);
     return this.fetch("/api/agents", {
       method: "POST",
@@ -3124,7 +3144,7 @@ export class ApiClient {
     );
   }
 
-  async updateAgent(id: string, data: UpdateAgentRequest): Promise<Agent> {
+  async updateAgent(id: string, data: UpdateAgentRequest): Promise<AgentDetail> {
     assertAgentConversationStartersWriteSupported(data);
     return this.fetch(`/api/agents/${id}`, {
       method: "PUT",
@@ -3132,7 +3152,7 @@ export class ApiClient {
     });
   }
 
-  async archiveAgent(id: string): Promise<Agent> {
+  async archiveAgent(id: string): Promise<AgentDetail> {
     return this.fetch(`/api/agents/${id}/archive`, { method: "POST" });
   }
 
@@ -3176,7 +3196,7 @@ export class ApiClient {
     });
   }
 
-  async restoreAgent(id: string): Promise<Agent> {
+  async restoreAgent(id: string): Promise<AgentDetail> {
     return this.fetch(`/api/agents/${id}/restore`, { method: "POST" });
   }
 
@@ -4379,8 +4399,16 @@ export class ApiClient {
     });
   }
 
-  async markInboxRead(id: string): Promise<InboxItem> {
-    return this.fetch(`/api/inbox/${id}/read`, { method: "POST" });
+  /**
+   * Reads a notification and every other unread active one on its issue.
+   * `count` is how many rows the server read, or `null` when the response did
+   * not say; see {@link markIssueInboxRead}.
+   */
+  async markInboxRead(id: string): Promise<{ count: number | null }> {
+    const raw = await this.fetch<unknown>(`/api/inbox/${id}/read`, { method: "POST" });
+    return parseWithFallback<{ count: number | null }>(raw, InboxReadSchema, { count: null }, {
+      endpoint: "POST /api/inbox/{id}/read",
+    });
   }
 
   async markInboxUnread(id: string): Promise<InboxItem> {
@@ -4531,7 +4559,7 @@ export class ApiClient {
    */
   async markIssueInboxRead(issueId: string): Promise<{ count: number | null }> {
     const raw = await this.fetch<unknown>(`/api/inbox/issues/${issueId}/read`, { method: "POST" });
-    return parseWithFallback<{ count: number | null }>(raw, IssueInboxReadSchema, { count: null }, {
+    return parseWithFallback<{ count: number | null }>(raw, InboxReadSchema, { count: null }, {
       endpoint: "POST /api/inbox/issues/{id}/read",
     });
   }
@@ -5746,6 +5774,19 @@ export class ApiClient {
     return this.fetch(`/api/chat/pending-tasks/has-any`, { headers: workspaceHeader(workspace) });
   }
 
+  async projectChatActivity(workspace: WorkspaceScope, session?: string): Promise<ProjectChatActivity[]> {
+    const query = session ? `?session=${encodeURIComponent(session)}` : "";
+    const raw = await this.fetch<unknown>("/api/chat/project-activity" + query, { headers: workspaceHeader(workspace) });
+    return parseWithFallback(raw, ProjectChatActivitySchema, [], { endpoint: "GET /api/chat/project-activity" });
+  }
+
+  async readProjectReply(workspaceId: string, session: string, message: string): Promise<void> {
+    await this.fetch(`/api/chat/sessions/${encodeURIComponent(session)}/read?through=${encodeURIComponent(message)}`, {
+      method: "POST",
+      headers: workspaceHeader({ workspaceId }),
+    });
+  }
+
   async markChatSessionRead(sessionId: string): Promise<void> {
     await this.fetch(`/api/chat/sessions/${sessionId}/read`, { method: "POST" });
   }
@@ -6805,13 +6846,14 @@ export class ApiClient {
     });
   }
 
-  async triggerAutopilot(id: string): Promise<AutopilotRun> {
+  /** Requests with the same key start one run; the later ones get that run back. */
+  async triggerAutopilot(id: string, idempotencyKey = createSafeId()): Promise<AutopilotRun> {
     // Manual "run now" usually returns a run, including downstream admission
     // failures. Quota rejection is the exception and returns 429. The UI
     // handles both paths without presenting a false-success toast.
     const raw = await this.fetch<unknown>(`/api/autopilots/${id}/trigger`, {
       method: "POST",
-      headers: { "Idempotency-Key": createSafeId() },
+      headers: { "Idempotency-Key": idempotencyKey },
     });
     return parseWithFallback(raw, AutopilotRunSchema, FALLBACK_AUTOPILOT_RUN, {
       endpoint: "POST /api/autopilots/:id/trigger",
